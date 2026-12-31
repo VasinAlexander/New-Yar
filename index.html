@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Новый год — отсчёт</title>
+<style>
+  /* Open Sans Light (необязательно): fonts/OpenSans-Light.ttf */
+  @font-face {
+    font-family: "OpenSansLocal";
+    src: local("Open Sans Light"), local("OpenSans-Light"),
+         url("fonts/OpenSans-Light.ttf") format("truetype");
+    font-weight: 300;
+    font-style: normal;
+  }
+
+  /* 7/14-сегментный шрифт для цифр: fonts/DSEG14Classic-BoldItalic.ttf */
+  @font-face {
+    font-family: "DSEG14Local";
+    src: url("fonts/DSEG14Classic-BoldItalic.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: "OpenSansLocal", "Open Sans", Roboto, Arial, Helvetica, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #bg {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  #app {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 1;
+    text-align: center;
+    white-space: nowrap;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .label, .date {
+    margin: 0;
+    color: #ff9900;
+    font-size: 2.1vw;
+    font-weight: 300;
+    line-height: 1.2;
+    font-family: "OpenSansLocal", "Open Sans", Roboto, Arial, Helvetica, sans-serif;
+  }
+
+  .label { margin-bottom: 2.8vw; }
+  .date  { margin-top: 2.8vw; }
+
+  .clock {
+    margin: 0 auto;
+    color: #ff9900;
+    font-family: "DSEG14Local", "Digital-7", "Courier New", monospace;
+    font-size: 8.6vw;
+    font-weight: normal;
+    font-style: normal;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+
+  #controls {
+    position: absolute;
+    top: 68px;
+    right: 60px;
+    z-index: 2;
+    white-space: nowrap;
+  }
+
+  .btn {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    margin-left: 11px;
+    cursor: pointer;
+    opacity: 0.85;
+    vertical-align: top;
+  }
+
+  .btn:hover { opacity: 1; }
+
+  .btn svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<div id="app">
+  <div class="label" id="label">До нового года осталось</div>
+  <div class="clock" id="clock">00:00:00</div>
+  <div class="date" id="date"></div>
+</div>
+
+<div id="controls">
+  <span class="btn" id="zoomOut" title="Уменьшить">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#e8e8e8" stroke-width="1.3">
+      <circle cx="12" cy="12" r="10.5"/>
+      <line x1="7" y1="12" x2="17" y2="12"/>
+    </svg>
+  </span><span class="btn" id="zoomIn" title="Увеличить">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#e8e8e8" stroke-width="1.3">
+      <circle cx="12" cy="12" r="10.5"/>
+      <line x1="7" y1="12" x2="17" y2="12"/>
+      <line x1="12" y1="7" x2="12" y2="17"/>
+    </svg>
+  </span><span class="btn" id="fsBtn" title="Полный экран">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#e8e8e8" stroke-width="1.3">
+      <path d="M3 9 H9 V3"/>
+      <path d="M21 9 H15 V3"/>
+      <path d="M3 15 H9 V21"/>
+      <path d="M21 15 H15 V21"/>
+    </svg>
+  </span>
+</div>
+
+<script>
+(function () {
+
+  /* ===================== УТИЛИТЫ ===================== */
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function nextFrame(cb) {
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(cb);
+    } else {
+      setTimeout(function () { cb(new Date().getTime()); }, 16);
+    }
+  }
+
+  /* ===================== ФОНОВЫЕ КРУГИ ===================== */
+
+  var canvas = document.getElementById('bg');
+  var ctx = canvas.getContext('2d');
+  var W = 0, H = 0;
+  var particles = [];
+
+  var COLORS = [
+    [29, 109, 120],
+    [33, 139, 43],
+    [165, 46, 40],
+    [163, 98, 42],
+    [140, 123, 38],
+    [30, 120, 130],
+    [40, 110, 50]
+  ];
+
+  function resetParticle(p, initial) {
+    p.x = rnd(0, W);
+    p.y = rnd(0, H);
+    p.r = Math.random() < 0.7 ? rnd(3, 9) : rnd(9, 16);
+    p.speed = rnd(10, 35);
+    p.heading = rnd(0, Math.PI * 2);
+    p.turn = rnd(-0.5, 0.5);
+    p.life = rnd(7000, 16000);
+    p.fade = Math.min(2200, p.life / 3);
+    p.age = initial ? rnd(0, p.life) : 0;
+    p.color = COLORS[Math.floor(Math.random() * COLORS.length)];
+    p.peak = rnd(0.35, 0.9);
+  }
+
+  function makeParticle(initial) {
+    var p = {};
+    resetParticle(p, initial);
+    return p;
+  }
+
+  function updateParticle(p, dt) {
+    p.age += dt * 1000;
+
+    p.turn += rnd(-1, 1) * dt * 1.5;
+    if (p.turn > 1.2) p.turn = 1.2;
+    if (p.turn < -1.2) p.turn = -1.2;
+    p.heading += p.turn * dt;
+
+    p.x += Math.cos(p.heading) * p.speed * dt;
+    p.y += Math.sin(p.heading) * p.speed * dt;
+
+    var m = p.r + 10;
+    if (p.x < -m) p.x = W + m;
+    if (p.x > W + m) p.x = -m;
+    if (p.y < -m) p.y = H + m;
+    if (p.y > H + m) p.y = -m;
+
+    if (p.age >= p.life) resetParticle(p, false);
+  }
+
+  function particleAlpha(p) {
+    var a;
+    if (p.age < p.fade) {
+      a = p.age / p.fade;
+    } else if (p.age > p.life - p.fade) {
+      a = (p.life - p.age) / p.fade;
+    } else {
+      a = 1;
+    }
+    if (a < 0) a = 0;
+    if (a > 1) a = 1;
+    a = a * a * (3 - 2 * a);
+    return a * p.peak;
+  }
+
+  function resizeCanvas() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+
+    var count = Math.round(W * H / 20000);
+    while (particles.length < count) particles.push(makeParticle(true));
+    if (particles.length > count) particles.length = count;
+  }
+
+  var lastTime = new Date().getTime();
+
+  function frame() {
+    var now = new Date().getTime();
+    var dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.1) dt = 0.1;
+    if (dt < 0) dt = 0;
+
+    ctx.clearRect(0, 0, W, H);
+
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      updateParticle(p, dt);
+
+      var a = particleAlpha(p);
+      if (a < 0.01) continue;
+
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgb(' + p.color[0] + ',' + p.color[1] + ',' + p.color[2] + ')';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2, false);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    nextFrame(frame);
+  }
+
+  /* ===================== ОТСЧЁТ ДО НОВОГО ГОДА ===================== */
+
+  var DAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  var MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+                'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+  var labelEl = document.getElementById('label');
+  var clockEl = document.getElementById('clock');
+  var dateEl = document.getElementById('date');
+  var lastLabel = '';
+  var lastClock = '';
+  var lastDate = '';
+
+  function update() {
+    var now = new Date();
+    var nowMs = now.getTime();
+    var y = now.getFullYear();
+
+    var newYear = new Date(y, 0, 1, 0, 0, 0, 0).getTime();
+    var celebrating = nowMs >= newYear && nowMs < newYear + 60000;
+    var targetMs;
+
+    if (nowMs < newYear) {
+      targetMs = newYear;
+    } else if (celebrating) {
+      targetMs = newYear;
+    } else {
+      targetMs = new Date(y + 1, 0, 1, 0, 0, 0, 0).getTime();
+    }
+
+    var target = new Date(targetMs);
+    var diff = celebrating ? 0 : Math.max(0, targetMs - nowMs);
+    var totalSec = Math.floor(diff / 1000);
+
+    var hours = Math.floor(totalSec / 3600);
+    var mins = Math.floor(totalSec / 60) % 60;
+    var secs = totalSec % 60;
+
+    var clockStr = pad(hours) + ':' + pad(mins) + ':' + pad(secs);
+    if (clockStr !== lastClock) {
+      clockEl.textContent = clockStr;
+      lastClock = clockStr;
+    }
+
+    var label = celebrating ? 'С Новым годом!' : 'До нового года осталось';
+    if (label !== lastLabel) {
+      labelEl.textContent = label;
+      lastLabel = label;
+    }
+
+    var dateStr = DAYS[target.getDay()] + ' - ' + target.getDate() + ' ' +
+                  MONTHS[target.getMonth()] + ' ' + target.getFullYear();
+    if (dateStr !== lastDate) {
+      dateEl.textContent = dateStr;
+      lastDate = dateStr;
+    }
+  }
+
+  /* ===================== МАСШТАБ И ПОЛНЫЙ ЭКРАН ===================== */
+
+  var app = document.getElementById('app');
+  var zoom = 1;
+  var ZOOM_MIN = 0.5, ZOOM_MAX = 1.5, ZOOM_STEP = 0.1;
+
+  function applyZoom() {
+    app.style.transform = 'translate(-50%, -50%) scale(' + zoom.toFixed(2) + ')';
+  }
+
+  function zoomIn() {
+    zoom = Math.min(ZOOM_MAX, Math.round((zoom + ZOOM_STEP) * 10) / 10);
+    applyZoom();
+  }
+
+  function zoomOut() {
+    zoom = Math.max(ZOOM_MIN, Math.round((zoom - ZOOM_STEP) * 10) / 10);
+    applyZoom();
+  }
+
+  function toggleFullscreen() {
+    var doc = document;
+    var el = doc.documentElement;
+    var fsEl = doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement;
+    try {
+      if (!fsEl) {
+        var req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+        if (req) req.call(el);
+      } else {
+        var ex = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen;
+        if (ex) ex.call(doc);
+      }
+    } catch (err) { }
+  }
+
+  function exitApp() {
+    try {
+      if (window.tizen && tizen.application) {
+        tizen.application.getCurrentApplication().exit();
+      }
+    } catch (err) { }
+  }
+
+  document.getElementById('zoomOut').onclick = zoomOut;
+  document.getElementById('zoomIn').onclick = zoomIn;
+  document.getElementById('fsBtn').onclick = toggleFullscreen;
+
+  // Пульт Samsung и клавиатура:
+  // + / - или зелёная / красная: масштаб
+  // Enter или жёлтая: полный экран
+  // Back (10009): выход
+  document.onkeydown = function (e) {
+    var k = e.keyCode || e.which;
+    switch (k) {
+      case 107: case 187: case 404: zoomIn(); break;
+      case 109: case 189: case 403: zoomOut(); break;
+      case 13: case 70: case 405: toggleFullscreen(); break;
+      case 10009: exitApp(); break;
+      default: return;
+    }
+    if (e.preventDefault) e.preventDefault();
+  };
+
+  /* ===================== ЗАПУСК ===================== */
+
+  window.onresize = resizeCanvas;
+  resizeCanvas();
+  applyZoom();
+  update();
+  setInterval(update, 200);
+  nextFrame(frame);
+
+})();
+</script>
+</body>
+</html>
